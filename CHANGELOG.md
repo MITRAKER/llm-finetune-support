@@ -7,6 +7,13 @@ pipeline is used, MINOR for new features, PATCH for fixes.
 
 ## [Unreleased]
 
+### Fixed
+
+- The release workflow, run by hand, now refuses a tag typed as `-h` or `--help`
+  instead of printing the helper's usage, passing its check and creating a stray tag.
+  When the tag already exists on another commit, its error says how to finish a failed
+  release (re-run that run), and CONTRIBUTING.md says the same.
+
 ## [0.1.0] - 2026-11-28
 
 ### Added

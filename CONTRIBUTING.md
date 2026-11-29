@@ -75,15 +75,19 @@ Versions follow [Semantic Versioning](https://semver.org/). To release:
 
 1. Move the "Unreleased" notes in `CHANGELOG.md` under a new version heading, for
    example `## [0.2.0] - 2026-12-01`.
-2. Set the same version in `pyproject.toml` (and `CITATION.cff`), and merge.
+2. Set the same version in `pyproject.toml` and `CITATION.cff`, set `date-released` in
+   `CITATION.cff` to the date in that heading, and merge.
 3. Tag the merge commit and push the tag: `git tag v0.2.0 && git push origin v0.2.0`.
    Without git, open the **Actions** tab, choose **Release**, then **Run workflow** on
    `main` with the tag, for example `v0.2.0`: the workflow creates the tag itself.
 
-The release workflow checks that the tag matches `pyproject.toml` and publishes a
-GitHub release with the notes from the changelog. When it is run by hand, it makes
-that check before it creates the tag, and if a run fails after creating the tag,
-running it again keeps that tag and publishes the release.
+The release workflow checks that the tag matches `pyproject.toml` and that
+`CITATION.cff` agrees with `CHANGELOG.md`, then publishes a GitHub release with the
+notes from the changelog. When it is run by hand, it makes those checks before it
+creates the tag. If such a run fails after creating the tag, open that run and choose
+**Re-run all jobs**: it uses the same commit, keeps the tag and publishes the release.
+A new run started after something else was merged into `main` stops instead, because
+the tag is on an older commit.
 
 ## Dependencies
 
