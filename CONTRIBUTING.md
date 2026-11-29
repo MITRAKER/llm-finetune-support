@@ -82,7 +82,8 @@ Versions follow [Semantic Versioning](https://semver.org/). To release:
 
 The release workflow checks that the tag matches `pyproject.toml` and publishes a
 GitHub release with the notes from the changelog. When it is run by hand, it makes
-that check before it creates the tag.
+that check before it creates the tag, and if a run fails after creating the tag,
+running it again keeps that tag and publishes the release.
 
 ## Dependencies
 

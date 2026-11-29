@@ -75,7 +75,8 @@ def check_citation(citation: str, version: str, date: str | None) -> None:
 def release_notes(tag: str, root: Path = ROOT) -> str:
     version = project_version(root / "pyproject.toml")
     if tag != f"v{version}":
-        raise ValueError(f"tag {tag} does not match the version in pyproject.toml: it must be v{version}")
+        # !r quotes the tag, so a stray space typed into the manual run's form shows up.
+        raise ValueError(f"tag {tag!r} does not match the version in pyproject.toml: it must be v{version}")
     changelog = (root / "CHANGELOG.md").read_text(encoding="utf-8")
     citation = root / "CITATION.cff"
     if citation.exists():
