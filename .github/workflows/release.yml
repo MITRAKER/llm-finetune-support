@@ -2,7 +2,7 @@
 # the matching section of CHANGELOG.md. The tag must match pyproject.toml.
 # Without git, start it from the Actions tab instead (Release > Run workflow, on
 # main, with the tag to create): it runs the same checks, then creates the tag on
-# main's latest commit and publishes the release.
+# the commit it checked (main's latest) and publishes the release.
 name: Release
 
 on:
@@ -35,22 +35,25 @@ jobs:
           echo "::error::Run the release on main, not on $GITHUB_REF_NAME."
           exit 1
       - uses: actions/checkout@v7
+        with:
+          persist-credentials: false # no step needs git credentials: gh uses GH_TOKEN
       - uses: actions/setup-python@v7
         with:
           python-version: "3.12"
       - name: Check the tag matches the project version and extract the notes
-        run: python tools/release_notes.py "$TAG" > release-notes.md
+        # "--" ends the options, so a tag typed as -h is checked (and refused), not taken for help.
+        run: python tools/release_notes.py -- "$TAG" > release-notes.md
       - name: Create the tag on this commit (manual runs)
         # Made through the API with the workflow's own token, so it needs no git credentials
-        # and does not start this workflow again. A re-run after the release step failed
-        # finds the tag already on this commit and keeps it; a tag on another commit stops.
+        # and does not start this workflow again. Re-running a run whose release step failed
+        # finds the tag already on its commit and keeps it; a tag on another commit stops.
         if: github.event_name == 'workflow_dispatch'
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           if tagged=$(gh api "repos/$GITHUB_REPOSITORY/commits/tags/$TAG" --jq .sha 2>/dev/null); then
             if [ "$tagged" != "$GITHUB_SHA" ]; then
-              echo "::error::Tag $TAG already exists on commit $tagged, not on this one ($GITHUB_SHA)."
+              echo "::error::Tag $TAG already exists on commit $tagged, not on this one ($GITHUB_SHA). If an earlier run of this release created it and then failed, open that run and choose Re-run all jobs."
               exit 1
             fi
             echo "Tag $TAG is already on this commit: keeping it."
@@ -60,4 +63,5 @@ jobs:
       - name: Create the GitHub release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }} # name the repository instead of reading the checkout's remote
         run: gh release create "$TAG" --title "$TAG" --notes-file release-notes.md --verify-tag

@@ -58,6 +58,9 @@ def test_main_exit_codes(tmp_path: Path, capsys: pytest.CaptureFixture[str]):
     assert "Something new" in capsys.readouterr().out
     assert release_notes.main(["v0.3.0"], root=repo) == 1
     assert "does not match" in capsys.readouterr().err
+    # The release workflow passes "--" first, so a tag typed as -h is refused, not taken for help.
+    assert release_notes.main(["--", "-h"], root=repo) == 1
+    assert "tag '-h' does not match" in capsys.readouterr().err
 
 
 def test_citation_must_name_the_release(tmp_path: Path):
