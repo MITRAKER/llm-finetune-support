@@ -7,6 +7,20 @@ pipeline is used, MINOR for new features, PATCH for fixes.
 
 ## [Unreleased]
 
+### Added
+
+- `src/run_summary.py`, the notebook's last step: it prints one block to copy into the
+  README, with the before/after table, the quality gates, the data and training details
+  and the exported file, and saves it as `results/RUN_SUMMARY.md`.
+
+### Changed
+
+- The Kaggle notebook runs without code changes: **Run All** in the editor runs the
+  quick test, and **Save Version > Save & Run All** runs the full pipeline
+  (`RUN_MODE = "auto"`; set it to `"quick"` or `"full"` to choose). A failed export
+  no longer hides the results: the notebook prints the summary, then stops with the
+  export's error.
+
 ### Fixed
 
 - The release workflow, run by hand, now refuses a tag typed as `-h` or `--help`

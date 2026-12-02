@@ -49,6 +49,7 @@ flowchart LR
 | 3. QLoRA fine-tuning | `src/train.py` | GPU | about 3 hours |
 | 4. Evaluation and quality gates | `src/evaluate.py --model tuned`, then `--compare` | GPU | about 15 minutes |
 | 5. Export to GGUF and upload | `src/export.py [--push]` | GPU | about 20 minutes |
+| 6. Summary of the run | `src/run_summary.py` | CPU | seconds |
 | Demo | `app/app.py` | CPU | |
 
 Times are estimates for the full dataset; run the notebook's quick test first to measure your own.
@@ -82,8 +83,13 @@ export step works, and never uploads.
 2. Set **Accelerator: GPU T4 x2** and **Internet: on**. Optionally add the secrets
    `HF_TOKEN` (to upload the model), `WANDB_API_KEY` (loss curves) and
    `ANTHROPIC_API_KEY` (LLM judge).
-3. Run it once with `QUICK_TEST = True` (30 to 40 minutes), then with `False` using
-   **Save Version > Save & Run All** so it keeps running after you close the tab.
+3. Click **Run All** for a quick test (30 to 40 minutes; keep the tab open). Then use
+   **Save Version > Save & Run All (Commit)** for the full run (4 to 5 hours), which
+   keeps running after you close the tab. No code change is needed: the notebook runs
+   the quick test in the editor and the full run in a saved version.
+4. When the version has finished, open it. Its last cell prints the before/after table,
+   the quality gates and the training details between `COPY FROM HERE` and
+   `COPY TO HERE`, and saves them as `results/RUN_SUMMARY.md`.
 
 ### Work on the code without a GPU
 
@@ -183,10 +189,10 @@ and fills placeholders from the store's own details.
 
 ## Deploy the demo
 
-1. Run the notebook with `QUICK_TEST = False`, `HUB_MODEL_ID` set and the `HF_TOKEN`
-   secret (write access) attached. If the quality gates pass, the GGUF file is
-   uploaded to `<HUB_MODEL_ID>-GGUF` on the Hugging Face Hub. The quick test never
-   uploads.
+1. Set `HUB_MODEL_ID` in the notebook's settings cell, attach the `HF_TOKEN` secret
+   (write access) and do a full run (**Save Version > Save & Run All**). If the
+   quality gates pass, the GGUF file is uploaded to `<HUB_MODEL_ID>-GGUF` on the
+   Hugging Face Hub. The quick test never uploads.
 2. In this GitHub repository, under **Settings > Secrets and variables > Actions**, add
    the secret `HF_TOKEN` (write access) and the variables `HF_SPACE_ID` (for example
    `your-name/support-bot`) and `HF_MODEL_REPO` (`<HUB_MODEL_ID>-GGUF`).
