@@ -430,7 +430,8 @@ Triton, a GPU language, so the test runs it through Triton's interpreter
 
 ### Try it yourself
 
-- Run the notebook with `QUICK_TEST = True` and look at how fast the loss falls in 60 steps.
+- Run the notebook's quick test (**Run All** in the Kaggle editor) and look at how fast the
+  loss falls in 60 steps.
 - Change `lora.r` to 8 and 64 in a copy of the config. What happens to the trainable
   parameter count printed at the start, and to the final `eval_loss`?
 

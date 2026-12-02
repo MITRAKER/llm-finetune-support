@@ -1,4 +1,4 @@
-"""End-to-end smoke test: data prep -> baseline eval -> training -> tuned eval -> compare.
+"""End-to-end smoke test: data prep -> baseline eval -> training -> tuned eval -> compare -> summary.
 
 Runs the real scripts with the plain Hugging Face backend on a tiny random
 model, on CPU, in well under a minute. It catches API breakage in TRL /
@@ -23,6 +23,7 @@ pytest.importorskip("triton", reason="TRL's training loss needs Triton, which on
 import evaluate
 import export
 import prepare_data
+import run_summary
 import train
 from common import SYSTEM_PROMPT, adapter_digest, load_config
 from tests.tiny_model import build_tiny_model
@@ -109,6 +110,13 @@ def test_full_pipeline(workspace: dict[str, Path]) -> None:
     # Checked on real files: REPORT.md is up to date and describes the adapter --push would upload.
     export.check_report(load_config(cfg))
     assert export.push_warnings(load_config(cfg)) == []
+
+    # The notebook's last step: one block with every step's numbers, to copy into the README.
+    assert run_summary.main(["--config", cfg]) == 0
+    text = (root / "results" / run_summary.SUMMARY_FILE).read_text(encoding="utf-8")
+    assert "Quality gates" in text
+    assert f"Training: 2 steps on {stats['train']} examples" in text
+    assert "Export: no GGUF file" in text  # the export needs a GPU
 
 
 def test_loss_is_computed_on_the_answer_only(workspace: dict[str, Path]) -> None:
