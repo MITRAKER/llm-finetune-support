@@ -7,6 +7,7 @@ them on the prompt-completion data from step 1. Only the adapters are saved
 Usage:
     python src/train.py --config configs/qwen3_4b_qlora.yaml
     python src/train.py --config configs/qwen3_4b_qlora.yaml --max-steps 30   # quick test run
+    python src/train.py --config configs/qwen3_4b_qlora.yaml --resume   # continue after a disconnect
 """
 
 from __future__ import annotations
@@ -23,6 +24,10 @@ from common import adapter_path, load_config, set_seed, use_one_gpu, write_json
 
 BACKENDS = ("unsloth", "hf")
 TRACKED_PACKAGES = ("torch", "transformers", "trl", "peft", "datasets", "bitsandbytes", "unsloth", "accelerate")
+# What a checkpoint needs before training can continue from it: the Trainer's state (written
+# last), the optimizer and the learning-rate schedule, and the adapter weights.
+CHECKPOINT_FILES = ("trainer_state.json", "optimizer.pt", "scheduler.pt")
+ADAPTER_FILES = ("adapter_model.safetensors", "adapter_model.bin")
 
 
 # ---------------------------------------------------------------------------
@@ -201,6 +206,38 @@ def build_sft_config_kwargs(cfg: dict[str, Any], backend: str, max_steps: int | 
     }
 
 
+def resume_checkpoint(output_dir: str | Path) -> Path | None:
+    """The newest checkpoint in output_dir that training can continue from, or None to start afresh.
+
+    A checkpoint with a missing file is passed over for the one before it: the session may
+    have ended while it was being saved, or (on Google Drive) before all of it was uploaded.
+    """
+    folder = Path(output_dir)
+    if not folder.is_dir():
+        return None
+    numbered = [(path.name.removeprefix("checkpoint-"), path) for path in folder.glob("checkpoint-*")]
+    for _step, path in sorted(((int(n), p) for n, p in numbered if n.isdigit()), reverse=True):
+        has_weights = any((path / name).is_file() for name in ADAPTER_FILES)
+        if has_weights and all((path / name).is_file() for name in CHECKPOINT_FILES):
+            return path
+    return None
+
+
+def mean_training_loss(log_history: list[dict[str, Any]]) -> float | None:
+    """The mean training loss over the logged steps, including those trained before a resume.
+
+    After a resume, the Trainer's own training_loss adds up the losses of the last session
+    only but divides by every step, so it is too low. The log history (saved in each
+    checkpoint) has every step's loss: each entry is the mean since the entry before.
+    """
+    total, last_step = 0.0, 0
+    for entry in log_history:
+        if "loss" in entry and "step" in entry:
+            total += entry["loss"] * (entry["step"] - last_step)
+            last_step = entry["step"]
+    return total / last_step if last_step else None
+
+
 def environment_info() -> dict[str, Any]:
     """Library versions and git commit, saved next to the adapter for reproducibility."""
     versions: dict[str, str | None] = {}
@@ -223,8 +260,12 @@ def environment_info() -> dict[str, Any]:
     return {"packages": versions, "git_commit": commit}
 
 
-def train(cfg: dict[str, Any], backend: str, max_steps: int | None = None) -> dict[str, Any]:
-    """Run one fine-tuning job and return a summary dict."""
+def train(cfg: dict[str, Any], backend: str, max_steps: int | None = None, resume: bool = False) -> dict[str, Any]:
+    """Run one fine-tuning job and return a summary dict.
+
+    With resume, training continues from the newest complete checkpoint in train.output_dir
+    (saved every train.save_steps steps), or starts from the beginning when there is none.
+    """
     if backend == "unsloth":  # pragma: no cover - needs a CUDA GPU
         import unsloth  # noqa: F401  # must be imported before trl/transformers so it can patch them
 
@@ -247,8 +288,11 @@ def train(cfg: dict[str, Any], backend: str, max_steps: int | None = None) -> di
     params = count_parameters(trainer.model)
     print(f"Trainable parameters: {params['trainable']:,} of {params['total']:,} ({params['trainable_pct']}%)")
 
+    checkpoint = resume_checkpoint(cfg["train"]["output_dir"]) if resume else None
+    if checkpoint:
+        print(f"Resuming from {checkpoint}")
     start = time.time()
-    result = trainer.train()
+    result = trainer.train(resume_from_checkpoint=str(checkpoint) if checkpoint else None)
     eval_metrics = trainer.evaluate()
     adapter_dir = adapter_path(cfg)
     trainer.save_model(str(adapter_dir))  # saves only the LoRA adapter weights + config
@@ -260,10 +304,11 @@ def train(cfg: dict[str, Any], backend: str, max_steps: int | None = None) -> di
         "adapter_dir": str(adapter_dir),
         "train_examples": len(train_ds),
         "parameters": params,
-        "train_loss": result.training_loss,
+        "train_loss": mean_training_loss(trainer.state.log_history) if checkpoint else result.training_loss,
         "eval_loss": eval_metrics.get("eval_loss"),
         "global_steps": result.global_step,
-        "runtime_minutes": round((time.time() - start) / 60, 2),
+        "resumed_from_step": int(checkpoint.name.removeprefix("checkpoint-")) if checkpoint else None,
+        "runtime_minutes": round((time.time() - start) / 60, 2),  # after a resume: the last session only
         "log_history": trainer.state.log_history,
         "environment": environment_info(),
         "config": cfg,
@@ -278,9 +323,12 @@ def main(argv: list[str] | None = None) -> dict[str, Any]:
     parser.add_argument("--config", required=True)
     parser.add_argument("--backend", choices=BACKENDS, help="override train.backend")
     parser.add_argument("--max-steps", type=int, help="stop after this many optimizer steps")
+    parser.add_argument(
+        "--resume", action="store_true", help="continue from the newest complete checkpoint in train.output_dir"
+    )
     args = parser.parse_args(argv)
     cfg = load_config(args.config)
-    return train(cfg, args.backend or cfg["train"]["backend"], args.max_steps)
+    return train(cfg, args.backend or cfg["train"]["backend"], args.max_steps, args.resume)
 
 
 if __name__ == "__main__":

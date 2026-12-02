@@ -140,6 +140,19 @@ def test_values_a_step_did_not_record_show_as_unknown(tmp_path: Path):
     assert "Code: commit unknown; library versions unknown." in text
 
 
+def test_a_resumed_training_says_its_time_covers_the_last_session(tmp_path: Path):
+    cfg = load_config(make_run(tmp_path))
+    summary_file = Path(cfg["train"]["output_dir"]) / "training_summary.json"
+    summary_file.write_text(
+        json.dumps({**TRAINING_SUMMARY, "resumed_from_step": 1100, "runtime_minutes": 14.6}), "utf-8"
+    )
+    text = run_summary.build_summary(cfg, quick_test=False, finished=FINISHED)
+    assert (
+        "Training: 1,204 steps on 19,257 examples in 15 minutes, resumed from step 1,100 (the time of earlier "
+        "sessions is not included); mean training loss 0.512, validation loss 0.432."
+    ) in text
+
+
 def test_a_report_older_than_the_metrics_is_flagged(tmp_path: Path):
     """The model was evaluated again, but the comparison did not run again (or was refused)."""
     config = make_run(tmp_path)
