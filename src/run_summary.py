@@ -3,8 +3,8 @@
 The notebook (on Colab or Kaggle) runs this last, so the end of a run shows everything
 needed to report it: the before/after table and the quality gates from results/REPORT.md
 (step 4), the data and training details (steps 1 and 3), and the exported GGUF file
-(step 5). The same text is saved as RUN_SUMMARY.md next to REPORT.md, which Colab keeps
-in Google Drive and Kaggle keeps with the notebook version.
+(step 5). The same text is saved as RUN_SUMMARY.md next to REPORT.md, which a full run on
+Colab keeps in Google Drive and Kaggle keeps with the notebook version.
 
 Usage:
     python src/run_summary.py --config configs/run.yaml [--quick-test]

@@ -223,6 +223,22 @@ def resume_checkpoint(output_dir: str | Path) -> Path | None:
     return None
 
 
+def check_precision(checkpoint: Path, flags: dict[str, bool]) -> None:
+    """Refuse to continue an fp16 run in another precision, which the Trainer cannot do.
+
+    A GPU without fast bf16, such as the T4, trains in fp16 with a loss scaler, whose state
+    every checkpoint keeps in scaler.pt. A run in bf16 (an A100 or an L4, for example) or on
+    the CPU has no loss scaler, and the Trainer crashes when it tries to load that file.
+    """
+    if (checkpoint / "scaler.pt").is_file() and not flags["fp16"]:
+        precision = "bf16" if flags["bf16"] else "fp32"
+        raise RuntimeError(
+            f"{checkpoint} was saved in fp16 (on a GPU without fast bf16, such as a T4), but this run would "
+            f"train in {precision}, so it cannot continue from it. Continue on the same type of GPU, or delete "
+            f"{checkpoint.parent} to train from the start."
+        )
+
+
 def mean_training_loss(log_history: list[dict[str, Any]]) -> float | None:
     """The mean training loss over the logged steps, including those trained before a resume.
 
@@ -271,6 +287,9 @@ def train(cfg: dict[str, Any], backend: str, max_steps: int | None = None, resum
 
     from trl import SFTConfig, SFTTrainer
 
+    checkpoint = resume_checkpoint(cfg["train"]["output_dir"]) if resume else None
+    if checkpoint:
+        check_precision(checkpoint, precision_flags())  # before the slow model download
     set_seed(cfg["seed"])
     train_ds, val_ds = load_splits(
         cfg["data"]["out_dir"], cfg["train"]["max_train_samples"], cfg["train"]["max_eval_samples"], cfg["seed"]
@@ -288,7 +307,6 @@ def train(cfg: dict[str, Any], backend: str, max_steps: int | None = None, resum
     params = count_parameters(trainer.model)
     print(f"Trainable parameters: {params['trainable']:,} of {params['total']:,} ({params['trainable_pct']}%)")
 
-    checkpoint = resume_checkpoint(cfg["train"]["output_dir"]) if resume else None
     if checkpoint:
         print(f"Resuming from {checkpoint}")
     start = time.time()

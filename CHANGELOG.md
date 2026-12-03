@@ -16,13 +16,19 @@ pipeline is used, MINOR for new features, PATCH for fixes.
   On Colab, **Run all** gives the full run, and the run keeps its files in Google Drive,
   in a folder named after the settings that change the results: after a disconnect,
   **Run all** skips the steps that finished and continues training from its last
-  checkpoint. To fit one free session, the full run on Colab trains on 6,000 of the
-  19,257 training examples (`COLAB_TRAIN_EXAMPLES`; `None` trains on all of them).
+  checkpoint. The folder records the code version the run started with, and a later
+  session with other code that makes the results says so. With the LLM judge on, an
+  evaluation counts as finished only once the judge has scored it. The quick test does
+  not use Drive, so it runs every step every time. To fit one free session, the full
+  run on Colab trains on 6,000 of the 19,257 training examples (`COLAB_TRAIN_EXAMPLES`;
+  `None` trains on all of them).
 - `train.py --resume` continues from the newest complete checkpoint in
   `train.output_dir`, passing over one that a disconnect cut short. After a resume,
   `training_summary.json` records the step it resumed from, and its mean training loss
   counts the steps trained before the resume (the Trainer's own counts only the last
-  session's steps but divides by all of them).
+  session's steps but divides by all of them). A checkpoint saved in fp16 (on a T4) is
+  not continued on a GPU that trains in bf16, which the Trainer cannot do: the error
+  says to continue on the same type of GPU.
 
 ### Changed
 
@@ -33,6 +39,11 @@ pipeline is used, MINOR for new features, PATCH for fixes.
   export's error.
 - `export.py` copies the GGUF file under a temporary name and renames it when the copy
   is complete, so a copy cut short never looks like a finished export.
+- Running the notebook again gets `REPO_REF` again, so a fix pushed in the meantime, or
+  another branch set in `REPO_REF`, is used without starting a new session.
+- The exported GGUF file is named after the training run on disk
+  (`outputs/qwen3-4b-support.Q4_K_M.gguf`), and after the Hub repo only on the Hub, so
+  an upload set up after the export (`--push-only`) finds the file.
 - The notebook's GPU check says how to get a GPU when there is none, and the torch check
   runs in a new process, so the notebook never imports torch itself.
 

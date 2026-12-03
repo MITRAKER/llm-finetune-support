@@ -215,7 +215,8 @@ and fills placeholders from the store's own details.
    All** on Kaggle). If the quality gates pass, the GGUF file is uploaded to
    `<HUB_MODEL_ID>-GGUF` on the Hugging Face Hub. The quick test never uploads. On
    Colab, a full run that finished without them can still be uploaded: set them and
-   run the notebook again, and it skips the steps that finished.
+   run the notebook again, and it uploads the exported file without training or
+   exporting again.
 2. In this GitHub repository, under **Settings > Secrets and variables > Actions**, add
    the secret `HF_TOKEN` (write access) and the variables `HF_SPACE_ID` (for example
    `your-name/support-bot`) and `HF_MODEL_REPO` (`<HUB_MODEL_ID>-GGUF`).

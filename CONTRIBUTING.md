@@ -96,7 +96,9 @@ exceptions are bitsandbytes and huggingface-hub in `train.txt`, which are ranges
 torch on the GPU, which comes from the Colab or Kaggle image. Dependabot opens weekly pull
 requests for upgrades. CI tests them on the CPU only and never runs Unsloth or
 bitsandbytes, so a pull request that changes `requirements/train.txt` also needs a
-quick-test run of the notebook on a GPU (Colab or Kaggle) before you merge it. Unsloth 2026.11.5 caps
+quick-test run of the notebook on a GPU (Colab or Kaggle) before you merge it: in the
+settings cell, set `REPO_REF` to the pull request's branch (and `REPO_URL` to the fork,
+for a pull request from a fork), and on Colab `RUN_MODE = "quick"`. Unsloth 2026.11.5 caps
 torch (<2.15), transformers (<=5.17.0), trl (<=1.15.0) and datasets (<5), so their
 upgrades wait for a new Unsloth release. Those transformers and datasets versions need
 huggingface-hub below 2, so Dependabot skips its 2.x releases for training (the demo
