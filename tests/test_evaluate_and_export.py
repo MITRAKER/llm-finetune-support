@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import copy
 import json
+import sys
+import types
 from pathlib import Path
 from typing import Any
 
@@ -412,6 +414,36 @@ def test_resume_picks_the_newest_complete_checkpoint(tmp_path: Path):
     assert train.resume_checkpoint(tmp_path) == newest
 
 
+def test_an_fp16_checkpoint_continues_only_in_fp16(tmp_path: Path):
+    """On a T4 every checkpoint has scaler.pt, which the Trainer cannot load in bf16 or fp32."""
+    t4, a100, cpu = {"bf16": False, "fp16": True}, {"bf16": True, "fp16": False}, {"bf16": False, "fp16": False}
+    fp16 = make_checkpoint(tmp_path / "t4", 100, files=(*train.CHECKPOINT_FILES, "scaler.pt"))
+    train.check_precision(fp16, t4)
+    with pytest.raises(RuntimeError, match=r"saved in fp16 .* would train in bf16, .* same type of GPU"):
+        train.check_precision(fp16, a100)
+    with pytest.raises(RuntimeError, match="would train in fp32"):
+        train.check_precision(fp16, cpu)
+    bf16 = make_checkpoint(tmp_path / "a100", 100)  # no loss scaler: the Trainer continues it anywhere
+    for flags in (t4, a100, cpu):
+        train.check_precision(bf16, flags)
+
+
+def test_train_checks_the_precision_before_it_loads_anything(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    cfg = load_config("configs/qwen3_4b_qlora.yaml")
+    cfg["train"]["output_dir"] = str(tmp_path)
+    make_checkpoint(tmp_path, 100, files=(*train.CHECKPOINT_FILES, "adapter_model.safetensors", "scaler.pt"))
+    monkeypatch.setitem(sys.modules, "trl", types.SimpleNamespace(SFTConfig=dict, SFTTrainer=dict))
+    monkeypatch.setattr(train, "precision_flags", lambda: {"bf16": True, "fp16": False})
+
+    def too_late(*_args: object) -> None:
+        raise AssertionError("the data or the model was loaded before the precision check")
+
+    monkeypatch.setattr(train, "load_splits", too_late)
+    monkeypatch.setattr(train, "load_model", too_late)
+    with pytest.raises(RuntimeError, match="would train in bf16"):
+        train.train(cfg, "hf", resume=True)
+
+
 def test_mean_training_loss_counts_the_steps_before_a_resume():
     history = [
         {"loss": 2.0, "step": 10},  # the mean over steps 1 to 10, from the checkpoint the run resumed from
@@ -460,18 +492,56 @@ def test_select_gguf_picks_the_quantized_file_from_the_converter_output():
         export.select_gguf(files, "q8_0")
 
 
-def test_gguf_file_name_is_stable_and_matches_the_app_pattern():
+def test_the_gguf_file_names_are_stable_and_match_the_app_pattern():
     import fnmatch
 
     from app import app
 
     cfg = load_config("configs/qwen3_4b_qlora.yaml")
-    assert export.gguf_file_name(cfg) == "qwen3-4b-support.Q4_K_M.gguf"  # named after the run, not the base model
+    exported = Path(cfg["export"]["output_dir"]) / "qwen3-4b-support.Q4_K_M.gguf"  # after the run, not the base model
+    assert export.exported_gguf(cfg) == exported
+    assert export.hub_gguf_name(cfg) == exported.name
     cfg["export"]["hub_model_id"] = "someone/support-bot"
-    name = export.gguf_file_name(cfg)
-    assert name == "support-bot.Q4_K_M.gguf"
-    assert fnmatch.fnmatchcase(name, app.MODEL_FILE)
-    assert export.exported_gguf(cfg) == Path(cfg["export"]["output_dir"]) / name
+    assert export.hub_gguf_name(cfg) == "support-bot.Q4_K_M.gguf"  # on the Hub: after the repo
+    assert export.exported_gguf(cfg) == exported  # an upload set up after the export finds the file
+    assert fnmatch.fnmatchcase(export.hub_gguf_name(cfg), app.MODEL_FILE)
+
+
+def test_the_gguf_is_uploaded_under_the_name_the_model_card_gives(tmp_path: Path, monkeypatch: pytest.MonkeyPatch):
+    uploads: dict[tuple[str, str], object] = {}
+
+    class FakeHub:  # what push_to_hub sends to the Hugging Face Hub
+        def __init__(self, token: str) -> None:
+            self.token = token
+
+        def create_repo(self, repo_id: str, exist_ok: bool) -> None:
+            pass
+
+        def auth_check(self, repo_id: str, write: bool) -> None:
+            pass
+
+        def upload_folder(self, repo_id: str, folder_path: str, **_options: object) -> None:
+            uploads[(repo_id, "")] = folder_path
+
+        def upload_file(self, path_or_fileobj: object, path_in_repo: str, repo_id: str) -> None:
+            uploads[(repo_id, path_in_repo)] = path_or_fileobj
+
+    monkeypatch.setitem(sys.modules, "huggingface_hub", types.SimpleNamespace(HfApi=FakeHub))
+    monkeypatch.setenv("HF_TOKEN", "hf_test")
+    cfg = load_config("configs/qwen3_4b_qlora.yaml")
+    cfg["data"]["out_dir"], cfg["eval"]["results_dir"] = str(tmp_path / "data"), str(tmp_path / "results")
+    cfg["train"]["output_dir"] = str(tmp_path / "outputs" / "qwen3-4b-support-lora")
+    cfg["export"].update(output_dir=str(tmp_path / "outputs"), hub_model_id="someone/support-bot")
+    export.adapter_dir(cfg).mkdir(parents=True)
+    gguf = export.exported_gguf(cfg)  # outputs/qwen3-4b-support.Q4_K_M.gguf, named after the run
+    gguf.write_bytes(b"GGUF")
+
+    export.push_to_hub(cfg, gguf)
+    assert uploads[("someone/support-bot-GGUF", "support-bot.Q4_K_M.gguf")] == str(gguf)  # after the Hub repo
+    card = uploads[("someone/support-bot-GGUF", "README.md")]
+    assert isinstance(card, bytes)
+    assert b'filename="support-bot.Q4_K_M.gguf"' in card
+    assert uploads[("someone/support-bot-lora", "")] == str(export.adapter_dir(cfg))
 
 
 def test_push_settings_are_checked_before_any_slow_work(monkeypatch: pytest.MonkeyPatch):

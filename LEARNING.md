@@ -113,10 +113,20 @@ the notebook runs on both:
   the browser. It needs a phone-verified account.
 - **Google Colab** needs only a Google account, but a free session has no fixed length:
   it disconnects when the tab is left alone too long, and Google may end it sooner
-  when GPUs are in demand. The notebook plans for that. It keeps every step's files in
-  Google Drive, so after a disconnect **Run all** skips the finished steps, and
-  `train.py --resume` continues training from its last checkpoint (saved every 100
-  steps). And the full run on Colab trains on 6,000 of the 19,257 training examples,
+  when GPUs are in demand. The notebook plans for that. The full run keeps every
+  step's files in Google Drive, so after a disconnect **Run all** skips the finished
+  steps, and `train.py --resume` continues training from its last checkpoint (saved
+  every 100 steps). Skipping a step is only safe if nothing that changes its results
+  has changed since. The run's folder is named after its settings, so other settings
+  start a new run. The code is a trade-off: naming the folder after it too would make
+  every push to GitHub (a dependency bump, say) start the run over, and lose the model
+  you meant to upload later. So the folder records the code version the run started
+  with instead (a hash of the pipeline's code, the out-of-scope prompts and the
+  requirement files), and a later session with other code says that the run now mixes
+  two versions; deleting the folder starts it over. Versions that the requirement
+  files leave open, such as torch from the GPU image, are not covered. The quick test
+  does not use Drive at all, since its job is to run every step. And the full run on
+  Colab trains on 6,000 of the 19,257 training examples,
   about 1 hour instead of 3, so that it fits in one session. Whether the other
   13,000 examples would help is a question to answer with a measurement: train on all
   of them (`COLAB_TRAIN_EXAMPLES = None`) and compare the two runs' reports.
@@ -329,7 +339,9 @@ How `judge.py` makes this reliable:
   counted, so one failure cannot stop the run or be silently dropped. The SDK
   retries rate limits and server errors with backoff. And the replies and automatic
   scores are saved *before* the judge starts, so even an unexpected judge problem
-  cannot cost you the GPU time spent generating them.
+  never loses them. (In the notebook, a session that ends before the judge has
+  finished evaluates that model again in the next session, replies included, so that
+  both models get the judge's scores.)
 - **Bounded parallelism**: at most `max_workers` requests at once (capped at 32).
 - **A cost estimate** is printed from the token counts.
 
@@ -546,8 +558,10 @@ source or test it, instead of trusting memory or old tutorials.
 
 The converter names the file after the *base* model, which would make the
 fine-tuned file look like the stock one. So `export.py` copies it to
-`export.output_dir` under a stable name of our own, such as
-`outputs/qwen3-4b-support.Q4_K_M.gguf`, before anything is uploaded. On Kaggle that
+`export.output_dir` under a stable name of our own, after the training run, such as
+`outputs/qwen3-4b-support.Q4_K_M.gguf`, before anything is uploaded (on the Hub it is
+named after the repo). The name on disk does not depend on the Hub repo, so an upload
+set up after the export still finds the file. On Kaggle that
 folder is saved with the notebook, and on Colab it is in Google Drive, so a failed
 upload never costs you the export. The copy goes to a temporary name first and is
 renamed when it is complete, so a session that ends during the copy never leaves a

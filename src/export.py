@@ -6,7 +6,8 @@
    runs on a laptop or a free CPU Space (about 2.5 GB). The file is copied to
    export.output_dir under a stable name, such as qwen3-4b-support.Q4_K_M.gguf.
 3. Optionally upload the adapter and the GGUF file to the Hugging Face Hub,
-   with a model card that reports the evaluation results.
+   with a model card that reports the evaluation results. On the Hub the file
+   is named after the repo, such as support-bot.Q4_K_M.gguf.
 
 Needs a GPU with Unsloth for steps 1 and 2 (run it in the notebook, on Colab or Kaggle, after training).
 
@@ -64,19 +65,27 @@ def find_gguf(directories: Sequence[str | Path], quantization: str) -> Path:
         raise FileNotFoundError(f"No {quantization} GGUF file in {[str(d) for d in directories]}") from None
 
 
-def gguf_file_name(cfg: dict[str, Any]) -> str:
-    """A stable file name for the GGUF, on disk and on the Hub, e.g. "qwen3-4b-support.Q4_K_M.gguf".
+def run_gguf_name(cfg: dict[str, Any]) -> str:
+    """The GGUF file's name on disk, after the training run, e.g. "qwen3-4b-support.Q4_K_M.gguf".
 
-    The demo app finds the file with the pattern "*Q4_K_M.gguf", so the name must
-    not depend on what the converter called it, and it should not look like the
-    stock base model (the converter names it after the base model).
+    The converter names the file after the base model, which would make it look like
+    the stock model, so we choose a stable name of our own. It does not depend on
+    export.hub_model_id: an upload set up after the export must find the file.
+    """
+    stem = Path(cfg["train"]["output_dir"]).name.removesuffix("-lora")
+    return f"{stem}.{cfg['export']['gguf_quantization'].upper()}.gguf"
+
+
+def hub_gguf_name(cfg: dict[str, Any]) -> str:
+    """The GGUF file's name on the Hub, after the repo, e.g. "support-bot.Q4_K_M.gguf".
+
+    The demo app finds the file with the pattern "*Q4_K_M.gguf". Without a Hub repo,
+    it is the name on disk (run_gguf_name).
     """
     ecfg = cfg["export"]
-    if ecfg["hub_model_id"]:
-        stem = ecfg["hub_model_id"].split("/")[-1]
-    else:
-        stem = Path(cfg["train"]["output_dir"]).name.removesuffix("-lora")
-    return f"{stem}.{ecfg['gguf_quantization'].upper()}.gguf"
+    if not ecfg["hub_model_id"]:
+        return run_gguf_name(cfg)
+    return f"{ecfg['hub_model_id'].split('/')[-1]}.{ecfg['gguf_quantization'].upper()}.gguf"
 
 
 def adapter_dir(cfg: dict[str, Any]) -> Path:
@@ -86,7 +95,7 @@ def adapter_dir(cfg: dict[str, Any]) -> Path:
 
 def exported_gguf(cfg: dict[str, Any]) -> Path:
     """Where export() puts the final GGUF file."""
-    return Path(cfg["export"]["output_dir"]) / gguf_file_name(cfg)
+    return Path(cfg["export"]["output_dir"]) / run_gguf_name(cfg)
 
 
 def push_settings(cfg: dict[str, Any]) -> tuple[str, str]:
@@ -199,7 +208,7 @@ def render_model_card(cfg: dict[str, Any], results_dir: str | Path, template: Pa
         "learning_rate": str(cfg["train"]["learning_rate"]),
         "epochs": str(cfg["train"]["num_train_epochs"]),
         "quantization": cfg["export"]["gguf_quantization"],
-        "gguf_file": gguf_file_name(cfg),
+        "gguf_file": hub_gguf_name(cfg),
         "system_prompt": SYSTEM_PROMPT,
         "evaluation_report": report.replace("# Evaluation report", "").strip(),
     }
@@ -252,7 +261,7 @@ def create_hub_repos(api: Any, repo: str) -> tuple[str, str]:
     return adapter_repo, gguf_repo
 
 
-def push_to_hub(cfg: dict[str, Any], gguf: Path) -> dict[str, str]:  # pragma: no cover - talks to the Hub
+def push_to_hub(cfg: dict[str, Any], gguf: Path) -> dict[str, str]:
     """Upload the adapter folder, the GGUF file and the model card."""
     from huggingface_hub import HfApi
 
@@ -269,7 +278,7 @@ def push_to_hub(cfg: dict[str, Any], gguf: Path) -> dict[str, str]:  # pragma: n
         ignore_patterns=["training_args.bin"],
         commit_message="Upload the LoRA adapter",
     )
-    api.upload_file(path_or_fileobj=str(gguf), path_in_repo=gguf.name, repo_id=gguf_repo)
+    api.upload_file(path_or_fileobj=str(gguf), path_in_repo=hub_gguf_name(cfg), repo_id=gguf_repo)
     card = render_model_card(cfg, cfg["eval"]["results_dir"])
     for target in (gguf_repo, adapter_repo):
         api.upload_file(path_or_fileobj=card.encode("utf-8"), path_in_repo="README.md", repo_id=target)
