@@ -6,4 +6,4 @@ pre-commit==4.7.0
 pytest==9.2.0
 pytest-cov==7.1.0
 ruff==0.17.6
-types-PyYAML==6.0.12.20261113
+types-PyYAML==6.0.12.20261122
