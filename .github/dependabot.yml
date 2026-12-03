@@ -1,6 +1,7 @@
 # Dependabot opens a pull request when a pinned dependency or a GitHub Action has
 # a new version. CI tests it on the CPU and checks that the GPU pins still install
-# together; an upgrade of a GPU-only package also needs a quick-test run on Kaggle.
+# together; an upgrade of a GPU-only package also needs a quick-test run of the notebook
+# on a GPU (Colab or Kaggle).
 version: 2
 registries:
   # The demo app installs llama-cpp-python's prebuilt CPU wheels from this public

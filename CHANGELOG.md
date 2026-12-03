@@ -12,6 +12,17 @@ pipeline is used, MINOR for new features, PATCH for fixes.
 - `src/run_summary.py`, the notebook's last step: it prints one block to copy into the
   README, with the before/after table, the quality gates, the data and training details
   and the exported file, and saves it as `results/RUN_SUMMARY.md`.
+- The notebook runs on Google Colab's free T4 (an **Open in Colab** badge in the README).
+  On Colab, **Run all** gives the full run, and the run keeps its files in Google Drive,
+  in a folder named after the settings that change the results: after a disconnect,
+  **Run all** skips the steps that finished and continues training from its last
+  checkpoint. To fit one free session, the full run on Colab trains on 6,000 of the
+  19,257 training examples (`COLAB_TRAIN_EXAMPLES`; `None` trains on all of them).
+- `train.py --resume` continues from the newest complete checkpoint in
+  `train.output_dir`, passing over one that a disconnect cut short. After a resume,
+  `training_summary.json` records the step it resumed from, and its mean training loss
+  counts the steps trained before the resume (the Trainer's own counts only the last
+  session's steps but divides by all of them).
 
 ### Changed
 
@@ -20,6 +31,10 @@ pipeline is used, MINOR for new features, PATCH for fixes.
   (`RUN_MODE = "auto"`; set it to `"quick"` or `"full"` to choose). A failed export
   no longer hides the results: the notebook prints the summary, then stops with the
   export's error.
+- `export.py` copies the GGUF file under a temporary name and renames it when the copy
+  is complete, so a copy cut short never looks like a finished export.
+- The notebook's GPU check says how to get a GPU when there is none, and the torch check
+  runs in a new process, so the notebook never imports torch itself.
 
 ### Fixed
 

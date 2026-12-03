@@ -8,6 +8,7 @@
 [![Checked with mypy](https://www.mypy-lang.org/static/mypy_badge.svg)](https://mypy-lang.org/)
 [![pre-commit](https://img.shields.io/badge/pre--commit-enabled-brightgreen?logo=pre-commit)](.pre-commit-config.yaml)
 [![Coding standard: NASA/JPL Power of Ten](https://img.shields.io/badge/coding%20standard-NASA%2FJPL%20Power%20of%20Ten-0b3d91)](docs/CODING_STANDARD.md)
+[![Open in Colab](https://colab.research.google.com/assets/colab-badge.svg)](https://colab.research.google.com/github/MITRAKER/llm-finetune-support/blob/main/notebooks/kaggle_pipeline.ipynb)
 [![Open in Kaggle](https://kaggle.com/static/images/open-in-kaggle.svg)](https://www.kaggle.com/notebooks/welcome?src=https://github.com/MITRAKER/llm-finetune-support/blob/main/notebooks/kaggle_pipeline.ipynb)
 
 An end-to-end, reproducible fine-tuning project: a 4-billion-parameter open model
@@ -52,13 +53,15 @@ flowchart LR
 | 6. Summary of the run | `src/run_summary.py` | CPU | seconds |
 | Demo | `app/app.py` | CPU | |
 
-Times are estimates for the full dataset; run the notebook's quick test first to measure your own.
+Times are estimates for the full dataset (19,257 training examples). The full run on
+Colab trains on 6,000 of them (about 1 hour), so that it fits in one free session. Run
+the notebook's quick test first to measure your own.
 
 ## Results
 
 The comparison table below is produced by step 4 (`results/REPORT.md`) and copied
 into the model card automatically. It will be filled in after the first full
-training run on Kaggle.
+training run.
 
 | Metric | Base model | Fine-tuned | Quality gate |
 |---|---|---|---|
@@ -77,19 +80,37 @@ export step works, and never uploads.
 
 ## Quick start
 
-### Train on a free GPU (Kaggle)
+### Train on a free GPU
 
-1. Click **Open in Kaggle** above (you need a phone-verified Kaggle account).
-2. Set **Accelerator: GPU T4 x2** and **Internet: on**. Optionally add the secrets
-   `HF_TOKEN` (to upload the model), `WANDB_API_KEY` (loss curves) and
-   `ANTHROPIC_API_KEY` (LLM judge).
-3. Click **Run All** for a quick test (30 to 40 minutes; keep the tab open). Then use
+The same notebook runs on Google Colab and on Kaggle, with no code change.
+
+**Google Colab** (a Google account is enough):
+
+1. Click **Open in Colab** above, then **Runtime > Run all**. The notebook asks for a T4
+   GPU; if Colab warns that it was not written by Google, click **Run anyway**.
+2. Allow access to Google Drive when asked. The run keeps its files there, in
+   `MyDrive/llm-finetune-support`, so after a disconnect **Run all** continues where it
+   stopped: finished steps are skipped and training resumes from its last checkpoint.
+3. Keep the tab open for about 2 hours. To fit in one free session, the full run on
+   Colab trains on 6,000 of the 19,257 training examples; set
+   `COLAB_TRAIN_EXAMPLES = None` in the settings cell to train on all of them.
+4. The last cell prints the before/after table, the quality gates and the training
+   details between `COPY FROM HERE` and `COPY TO HERE`, and saves them as
+   `RUN_SUMMARY.md` in the run's folder in Drive.
+
+**Kaggle** (a phone-verified account, 30 free GPU hours per week):
+
+1. Click **Open in Kaggle** above, and set **Accelerator: GPU T4 x2** and **Internet: on**.
+2. Click **Run All** for a quick test (30 to 40 minutes; keep the tab open). Then use
    **Save Version > Save & Run All (Commit)** for the full run (4 to 5 hours), which
-   keeps running after you close the tab. No code change is needed: the notebook runs
-   the quick test in the editor and the full run in a saved version.
-4. When the version has finished, open it. Its last cell prints the before/after table,
-   the quality gates and the training details between `COPY FROM HERE` and
-   `COPY TO HERE`, and saves them as `results/RUN_SUMMARY.md`.
+   keeps running after you close the tab. The notebook runs the quick test in the
+   editor and the full run in a saved version.
+3. When the version has finished, open it. Its last cell prints the same summary, also
+   saved as `results/RUN_SUMMARY.md`.
+
+On both, the secrets `HF_TOKEN` (to upload the model), `WANDB_API_KEY` (loss curves) and
+`ANTHROPIC_API_KEY` (LLM judge) are optional; the notebook's introduction says where
+to add them.
 
 ### Work on the code without a GPU
 
@@ -116,7 +137,7 @@ make data baseline train evaluate compare export   # or run each script with --c
 ```
 
 `make install-train` installs `requirements/train.txt` with
-`uv pip install --torch-backend=auto`, as the Kaggle notebook does: uv keeps a torch
+`uv pip install --torch-backend=auto`, as the notebook does: uv keeps a torch
 that already fits and otherwise picks the build that matches your NVIDIA driver. A
 plain `pip install -r requirements/train.txt` can replace torch with PyPI's default
 build, which uses CUDA 13 and needs driver 580 or newer (`nvidia-smi` shows yours).
@@ -182,17 +203,19 @@ and fills placeholders from the store's own details.
 | Coding standard | NASA/JPL "Power of Ten" rules adapted to Python, each one enforced by a tool or by code review ([docs/CODING_STANDARD.md](docs/CODING_STANDARD.md)) |
 | Zero warnings | Any warning fails the tests; ruff and mypy must report nothing |
 | Security | CodeQL, pip-audit, ruff's bandit rules, gitleaks in pre-commit, least-privilege workflow permissions, secrets only in secret stores |
-| Dependencies | Pinned in `requirements/` and audited with pip-audit; Dependabot pull requests must pass CI, and those that touch the GPU stack also need a quick-test run on Kaggle |
+| Dependencies | Pinned in `requirements/` and audited with pip-audit; Dependabot pull requests must pass CI, and those that touch the GPU stack also need a quick-test run of the notebook on a GPU |
 | Releases | Semantic versioning, [CHANGELOG.md](CHANGELOG.md), and a tag such as `v0.1.0` publishes a GitHub release; without git, the same workflow creates the tag when run by hand ([release.yml](.github/workflows/release.yml)) |
 | Continuous deployment | After CI passes on `main`, the demo is published to the Hugging Face Space ([deploy-space.yml](.github/workflows/deploy-space.yml)) |
 | Reproducibility | One config per experiment, fixed seeds, pinned versions, and the library versions and git commit saved next to every trained adapter |
 
 ## Deploy the demo
 
-1. Set `HUB_MODEL_ID` in the notebook's settings cell, attach the `HF_TOKEN` secret
-   (write access) and do a full run (**Save Version > Save & Run All**). If the
-   quality gates pass, the GGUF file is uploaded to `<HUB_MODEL_ID>-GGUF` on the
-   Hugging Face Hub. The quick test never uploads.
+1. Set `HUB_MODEL_ID` in the notebook's settings cell, add the `HF_TOKEN` secret
+   (write access) and do a full run (**Run all** on Colab, **Save Version > Save & Run
+   All** on Kaggle). If the quality gates pass, the GGUF file is uploaded to
+   `<HUB_MODEL_ID>-GGUF` on the Hugging Face Hub. The quick test never uploads. On
+   Colab, a full run that finished without them can still be uploaded: set them and
+   run the notebook again, and it skips the steps that finished.
 2. In this GitHub repository, under **Settings > Secrets and variables > Actions**, add
    the secret `HF_TOKEN` (write access) and the variables `HF_SPACE_ID` (for example
    `your-name/support-bot`) and `HF_MODEL_REPO` (`<HUB_MODEL_ID>-GGUF`).
@@ -201,8 +224,9 @@ and fills placeholders from the store's own details.
 
 ## Cost
 
-Training and evaluation fit in Kaggle's free weekly GPU quota (about 5 of the 30
-hours). The optional LLM judge is the only paid part: about $7 per full run with the
+Training and evaluation run on a free GPU: one free Colab session (about 2 hours with
+6,000 training examples), or about 5 of Kaggle's 30 free weekly GPU hours with all of
+them. The optional LLM judge is the only paid part: about $7 per full run with the
 default judge model (`claude-opus-5-5`), or about $0.20 with `claude-haiku-5-5`
 (set `eval.judge.model` in the config). Everything else is free.
 
@@ -213,7 +237,7 @@ configs/        one YAML file per experiment
 data/           out_of_scope.jsonl (24 tricky prompts); processed data is generated, not committed
 src/            the pipeline: prepare_data, train, evaluate, metrics, judge, export, common
 app/            Gradio demo for a Hugging Face Space (app.py, requirements.txt, Space card)
-notebooks/      kaggle_pipeline.ipynb: the whole pipeline on a free GPU
+notebooks/      kaggle_pipeline.ipynb: the whole pipeline on a free GPU (Colab or Kaggle)
 tests/          unit tests and the CPU smoke test (tiny_model.py builds the tiny model)
 tools/          Power of Ten checker, Space deploy and release-notes helpers
 docs/           coding standard and the model card template

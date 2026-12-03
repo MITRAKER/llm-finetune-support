@@ -1,10 +1,10 @@
 """Print one block that sums up a pipeline run, ready to copy into the README.
 
-The Kaggle notebook runs this last, so the end of a run shows everything needed to
-report it: the before/after table and the quality gates from results/REPORT.md
+The notebook (on Colab or Kaggle) runs this last, so the end of a run shows everything
+needed to report it: the before/after table and the quality gates from results/REPORT.md
 (step 4), the data and training details (steps 1 and 3), and the exported GGUF file
-(step 5). The same text is saved as results/RUN_SUMMARY.md, which Kaggle keeps with
-the notebook version.
+(step 5). The same text is saved as RUN_SUMMARY.md next to REPORT.md, which Colab keeps
+in Google Drive and Kaggle keeps with the notebook version.
 
 Usage:
     python src/run_summary.py --config configs/run.yaml [--quick-test]
@@ -67,9 +67,13 @@ def training_lines(summary: dict[str, Any]) -> list[str]:
     environment = summary.get("environment", {})
     packages = environment.get("packages", {})
     versions = ", ".join(f"{name} {packages[name]}" for name in LIBRARIES if packages.get(name))
+    minutes = f"in {number_text(summary.get('runtime_minutes'), 0)} minutes"
+    resumed = summary.get("resumed_from_step")
+    if isinstance(resumed, int):  # the time covers the last session only
+        minutes = f"{minutes}, resumed from step {resumed:,} (the time of earlier sessions is not included)"
     return [
         f"Training: {count_text(summary.get('global_steps'))} steps on {count_text(summary.get('train_examples'))} "
-        f"examples in {number_text(summary.get('runtime_minutes'), 0)} minutes; mean training loss "
+        f"examples {minutes}; mean training loss "
         f"{number_text(summary.get('train_loss'))}, validation loss {number_text(summary.get('eval_loss'))}.",
         f"Trainable parameters: {count_text(params.get('trainable'))} of {count_text(params.get('total'))} "
         f"({params.get('trainable_pct', 'n/a')}%).",

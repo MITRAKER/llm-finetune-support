@@ -34,7 +34,7 @@ The CI audit ignores only these IDs.
 
 ## How this repository protects itself
 
-- **Secrets** stay out of git: they live in Kaggle, GitHub and Hugging Face secret
+- **Secrets** stay out of git: they live in Colab, Kaggle, GitHub and Hugging Face secret
   stores and are read from environment variables. A gitleaks pre-commit hook and
   GitHub secret scanning catch mistakes.
 - **Dependencies** are pinned and audited with pip-audit in CI: the dev tools, the

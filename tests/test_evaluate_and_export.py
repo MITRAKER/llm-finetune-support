@@ -388,6 +388,42 @@ def test_count_parameters_uses_the_peft_counter_for_4bit_models():
     assert train.count_parameters(PlainModel()) == {"trainable": 10, "total": 100, "trainable_pct": 10.0}
 
 
+def make_checkpoint(folder: Path, step: int, files: tuple[str, ...] = ()) -> Path:
+    """A checkpoint folder as the Trainer saves it: by default with every file that a resume needs."""
+    path = folder / f"checkpoint-{step}"
+    path.mkdir(parents=True)
+    for name in files or (*train.CHECKPOINT_FILES, "adapter_model.safetensors"):
+        (path / name).write_text("x", encoding="utf-8")
+    return path
+
+
+def test_resume_picks_the_newest_complete_checkpoint(tmp_path: Path):
+    assert train.resume_checkpoint(tmp_path / "missing") is None  # the first session: start from the beginning
+    assert train.resume_checkpoint(tmp_path) is None
+    make_checkpoint(tmp_path, 100)
+    newest = make_checkpoint(tmp_path, 1000)  # newer than checkpoint-200, though "1000" < "200" as text
+    make_checkpoint(tmp_path, 200)
+    assert train.resume_checkpoint(tmp_path) == newest
+    # The session ended while these were saved (or uploaded to Google Drive): passed over.
+    make_checkpoint(tmp_path, 1100, files=("trainer_state.json", "scheduler.pt", "adapter_model.safetensors"))
+    make_checkpoint(tmp_path, 1200, files=train.CHECKPOINT_FILES)  # no adapter weights
+    (tmp_path / "checkpoint-best").mkdir()  # not a step number
+    (tmp_path / "checkpoint-1300").write_text("x", encoding="utf-8")  # a file, not a folder
+    assert train.resume_checkpoint(tmp_path) == newest
+
+
+def test_mean_training_loss_counts_the_steps_before_a_resume():
+    history = [
+        {"loss": 2.0, "step": 10},  # the mean over steps 1 to 10, from the checkpoint the run resumed from
+        {"eval_loss": 1.5, "step": 10},  # validation loss: not counted
+        {"loss": 1.0, "step": 20},
+        {"loss": 0.4, "step": 25},  # the last five steps
+        {"train_loss": 0.02, "step": 25},  # the Trainer's own, too low after a resume
+    ]
+    assert train.mean_training_loss(history) == pytest.approx((2.0 * 10 + 1.0 * 10 + 0.4 * 5) / 25)
+    assert train.mean_training_loss([{"eval_loss": 1.5, "step": 10}]) is None
+
+
 def test_report_to_auto(monkeypatch: pytest.MonkeyPatch):
     monkeypatch.setenv("WANDB_API_KEY", "x")
     assert train.resolve_report_to("auto") == "wandb"

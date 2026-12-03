@@ -119,6 +119,25 @@ def test_full_pipeline(workspace: dict[str, Path]) -> None:
     assert "Export: no GGUF file" in text  # the export needs a GPU
 
 
+def test_training_resumes_from_its_last_checkpoint(workspace: dict[str, Path]) -> None:
+    """What the notebook does after a disconnect on Colab: train.py --resume continues the run."""
+    cfg = yaml.safe_load(workspace["cfg"].read_text(encoding="utf-8"))
+    cfg["train"]["output_dir"] = str(workspace["root"] / "resume-check")
+    cfg_path = workspace["root"] / "resume.yaml"
+    cfg_path.write_text(yaml.safe_dump(cfg), encoding="utf-8")
+    prepare_data.main(["--config", str(cfg_path)])
+
+    first = train.main(["--config", str(cfg_path), "--resume"])  # no checkpoint yet: from the beginning
+    assert (first["global_steps"], first["resumed_from_step"]) == (2, None)
+    resumed = train.main(["--config", str(cfg_path), "--resume", "--max-steps", "3"])
+    assert (resumed["global_steps"], resumed["resumed_from_step"]) == (3, 2)
+    # The mean training loss counts the two steps trained before the resume, not only the last one.
+    losses = [entry["loss"] for entry in resumed["log_history"] if "loss" in entry]
+    assert len(losses) == 3
+    assert resumed["train_loss"] == pytest.approx(sum(losses) / 3)
+    assert (Path(resumed["adapter_dir"]) / "adapter_model.safetensors").exists()
+
+
 def test_loss_is_computed_on_the_answer_only(workspace: dict[str, Path]) -> None:
     """The completion mask must be 0 for system/user tokens and 1 for the assistant answer."""
     from trl import SFTConfig, SFTTrainer

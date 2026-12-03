@@ -8,7 +8,7 @@
 3. Optionally upload the adapter and the GGUF file to the Hugging Face Hub,
    with a model card that reports the evaluation results.
 
-Needs a GPU with Unsloth for steps 1 and 2 (run it in the Kaggle notebook after training).
+Needs a GPU with Unsloth for steps 1 and 2 (run it in the notebook, on Colab or Kaggle, after training).
 
 Usage:
     python src/export.py --config configs/qwen3_4b_qlora.yaml
@@ -229,7 +229,11 @@ def export(cfg: dict[str, Any]) -> Path:  # pragma: no cover - needs a CUDA GPU
         produced = find_gguf(gguf_search_dirs(ecfg["merged_dir"]), ecfg["gguf_quantization"])
     target = exported_gguf(cfg)
     target.parent.mkdir(parents=True, exist_ok=True)
-    shutil.copyfile(produced, target)
+    # Copy under a temporary name, then rename: a copy cut short (a session that ends, a full
+    # Google Drive) never leaves a file that looks like a finished export.
+    partial = target.with_name(target.name + ".partial")
+    shutil.copyfile(produced, partial)
+    partial.replace(target)
     print(f"GGUF model: {target} ({target.stat().st_size / 1e9:.2f} GB)")
     return target
 

@@ -104,11 +104,22 @@ The choice is **Qwen3-4B-Instruct-2507**:
 
 ### Choosing the compute
 
-Kaggle notebooks give about 30 free GPU hours per week on "GPU T4 x2" (two 16 GB
-T4s), with sessions of up to 12 hours, and **Save & Run All** keeps a run going after
-you close the browser. Colab's free T4 also works, but sessions can disconnect
-during a multi-hour run. The full pipeline here takes about 4 to 5 hours on one T4.
-Everything else (data preparation, tests, CI) runs on a normal CPU.
+The full pipeline here takes about 4 to 5 hours on one T4. Everything else (data
+preparation, tests, CI) runs on a normal CPU. Two services give a T4 for free, and
+the notebook runs on both:
+
+- **Kaggle** gives about 30 GPU hours per week on "GPU T4 x2" (two 16 GB T4s), with
+  sessions of up to 12 hours, and **Save & Run All** keeps a run going after you close
+  the browser. It needs a phone-verified account.
+- **Google Colab** needs only a Google account, but a free session has no fixed length:
+  it disconnects when the tab is left alone too long, and Google may end it sooner
+  when GPUs are in demand. The notebook plans for that. It keeps every step's files in
+  Google Drive, so after a disconnect **Run all** skips the finished steps, and
+  `train.py --resume` continues training from its last checkpoint (saved every 100
+  steps). And the full run on Colab trains on 6,000 of the 19,257 training examples,
+  about 1 hour instead of 3, so that it fits in one session. Whether the other
+  13,000 examples would help is a question to answer with a measurement: train on all
+  of them (`COLAB_TRAIN_EXAMPLES = None`) and compare the two runs' reports.
 
 ### The tools
 
@@ -430,8 +441,8 @@ Triton, a GPU language, so the test runs it through Triton's interpreter
 
 ### Try it yourself
 
-- Run the notebook's quick test (**Run All** in the Kaggle editor) and look at how fast the
-  loss falls in 60 steps.
+- Run the notebook's quick test (`RUN_MODE = "quick"` on Colab, **Run All** in the Kaggle
+  editor) and look at how fast the loss falls in 60 steps.
 - Change `lora.r` to 8 and 64 in a copy of the config. What happens to the trainable
   parameter count printed at the start, and to the final `eval_loss`?
 
@@ -537,7 +548,10 @@ The converter names the file after the *base* model, which would make the
 fine-tuned file look like the stock one. So `export.py` copies it to
 `export.output_dir` under a stable name of our own, such as
 `outputs/qwen3-4b-support.Q4_K_M.gguf`, before anything is uploaded. On Kaggle that
-folder is saved with the notebook, so a failed upload never costs you the export.
+folder is saved with the notebook, and on Colab it is in Google Drive, so a failed
+upload never costs you the export. The copy goes to a temporary name first and is
+renamed when it is complete, so a session that ends during the copy never leaves a
+half-written file that looks finished.
 
 One honest caveat: the quality gates measured the model in its *training* form (the
 4-bit NF4 base plus the adapter). The GGUF file is the adapter merged into the
@@ -682,15 +696,15 @@ and mark the CI jobs as required. Then nothing can be merged while a check is re
 
 ### Security and supply chain
 
-- **Secrets** never go in the code: Kaggle secrets, GitHub Actions secrets and the
-  Space settings hold them, and the code reads environment variables. A
+- **Secrets** never go in the code: Colab and Kaggle secrets, GitHub Actions secrets and
+  the Space settings hold them, and the code reads environment variables. A
   **gitleaks** pre-commit hook blocks commits that contain keys, and GitHub's secret
   scanning is a second net.
 - **pip-audit** checks every requirements file against the database of known
   vulnerabilities, and fails if the GPU pins cannot be installed together.
   **Dependabot** opens pull requests to upgrade pinned dependencies and GitHub
   Actions. CI tests them on the CPU only, so an upgrade of a GPU-only package also
-  needs a quick-test run on Kaggle. Unsloth caps torch, transformers, trl and
+  needs a quick-test run of the notebook on a GPU. Unsloth caps torch, transformers, trl and
   datasets, so their upgrades wait for a new Unsloth release, and so does
   huggingface-hub 2.x, which those transformers and datasets versions refuse.
   Besides public registries such as PyPI, Dependabot only reaches the package indexes
