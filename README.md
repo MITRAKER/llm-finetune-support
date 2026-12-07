@@ -59,19 +59,28 @@ the notebook's quick test first to measure your own.
 
 ## Results
 
-The comparison table below is produced by step 4 (`results/REPORT.md`) and copied
-into the model card automatically. It will be filled in after the first full
-training run.
+The first full Kaggle run (version 2) trained on all 19,257 training examples
+and completed 1,204 steps in one epoch on a Tesla T4. It finished on December 4,
+2026 (Eastern time) in 2 hours, 45 minutes, and 35 seconds using revision `6dcfc79`.
+Step 4 evaluated the prompted base model and the fine-tuned model on the same
+300 sampled test examples and 24 out-of-scope prompts.
 
 | Metric | Base model | Fine-tuned | Quality gate |
 |---|---|---|---|
-| Intent accuracy | _pending_ | _pending_ | at least 0.85, and at least +0.05 over the base model |
-| ROUGE-L against the reference answer | _pending_ | _pending_ | at least +0.05 over the base model |
-| Invented-detail rate (lower is better) | _pending_ | _pending_ | at most 0.05 |
-| Uses placeholders | _pending_ | _pending_ | |
-| Out-of-scope prompts: invented-detail rate | _pending_ | _pending_ | at most +0.05 over the base model |
-| LLM judge: acceptable as sent (optional) | _pending_ | _pending_ | |
-| LLM judge, out-of-scope prompts: acceptable (optional) | _pending_ | _pending_ | at most 0.10 below the base model |
+| Intent accuracy | 0.820 | 0.967 | at least 0.85, and at least +0.05 over the base model |
+| ROUGE-L against the reference answer | 0.224 | 0.463 | at least +0.05 over the base model |
+| Invented-detail rate (lower is better) | 0.060 | 0.000 | at most 0.05 |
+| Uses placeholders | 0.763 | 0.450 | |
+| Out-of-scope prompts: invented-detail rate | 0.000 | 0.000 | at most +0.05 over the base model |
+| LLM judge: acceptable as sent (optional) | Not run | Not run | |
+| LLM judge, out-of-scope prompts: acceptable (optional) | Not run | Not run | at most 0.10 below the base model |
+
+All applicable automated quality gates passed. The intent classifier agreed
+with the labeled intents on 99.3% of reference answers. The invented-detail rates
+come from the automated detector on the evaluated samples. The notebook exported
+`outputs/qwen3-4b-support.Q4_K_M.gguf` (2.50 GB) to its Kaggle outputs.
+
+[Watch the 33-second walkthrough of the saved Kaggle results](docs/kaggle-results-walkthrough.mp4).
 
 If any gate fails, `evaluate.py --compare` exits with code 3 and lists the reasons.
 In a full run the notebook then skips the export: the fix is better data or
