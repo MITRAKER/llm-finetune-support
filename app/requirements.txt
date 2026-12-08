@@ -3,4 +3,4 @@
 # (slower first start, same result).
 --extra-index-url https://abetlen.github.io/llama-cpp-python/whl/cpu
 llama-cpp-python==0.3.37
-huggingface-hub==2.4.0
+huggingface-hub==2.6.0
