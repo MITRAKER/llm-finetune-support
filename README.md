@@ -25,6 +25,9 @@ contains an invented detail is measured and gated.
 New to fine-tuning? [LEARNING.md](LEARNING.md) walks through every step: what was
 built, why, and the concepts behind it.
 
+> **Why it's built this way:** [the story behind the build](#the-story-behind-the-build)
+> covers the thinking, the tools I chose and the ones I passed on, and what I learned.
+
 ## Pipeline
 
 ```mermaid
@@ -278,6 +281,89 @@ The code is MIT licensed ([LICENSE](LICENSE)). The base model is Apache 2.0, and
 fine-tuned weights are released under the same license. The Bitext dataset is
 licensed CDLA-Sharing-1.0; this repository does not redistribute it (the pipeline
 downloads it from the Hugging Face Hub).
+
+## The story behind the build
+
+### Why I built it
+
+Big general models are impressive, but a store's support bot has one narrow
+job and one dangerous habit: inventing an order number, a phone number or a
+refund policy that sounds right. I wanted to find out whether a small open
+model, trained for free on a single borrowed GPU, could do that one job
+better than its untuned self, and whether I could prove it with numbers
+instead of a few hand-picked chats.
+
+### How I thought about it
+
+**Measure the base model first.** Before training anything, step 2 runs the
+untuned model on the same prompt and the same test questions, so every claim
+about the fine-tuned model is a comparison, not an impression.
+
+**Teach the model not to invent.** Where a real detail belongs, it writes a
+placeholder such as `{{Order Number}}` and the application fills it from real
+data. How often a reply still contains an invented detail is measured and
+gated.
+
+**Gates, not vibes.** `evaluate.py --compare` checks intent accuracy, ROUGE-L
+and the invented-detail rate against fixed thresholds, and exits with code 3
+if any gate fails. A failed gate means better data or hyperparameters, then
+training again; the export is skipped. Each step has a lesson in
+[LEARNING.md](LEARNING.md).
+
+### The tools I chose, and the ones I didn't
+
+| Need | I chose | I passed on | Why |
+|---|---|---|---|
+| Model size | A 4-billion-parameter model | A larger general model | Full training of a 4B model needs about 64 GB; a free T4 has 16 GB. For a narrow task, a tuned small model is often better at its one job |
+| Base model | Qwen3-4B-Instruct-2507 | Gemma 3 and 4, Qwen3.5, Qwen3-MoE | Apache 2.0, strong for its size, answers without long `<think>` blocks, published pre-quantized by Unsloth, and trains in fp16 on a T4. The others overflow fp16 and are forced to 32-bit on a T4, several times slower |
+| Training method | QLoRA: LoRA adapters (rank 16, all seven projections) on a 4-bit NF4 base | Full fine-tuning | About 33 million trainable weights, under 1% of the model, and a 2.5 GB base that leaves room on a T4. The result is an adapter of 70 to 130 MB instead of an 8 GB model |
+| Objective | Supervised fine-tuning (SFT), loss on the answer only | RLHF, DPO | SFT is simple and cheap. RLHF needs a reward model and reinforcement learning; DPO is the natural next step once there are preference pairs |
+| Training stack | Unsloth with Hugging Face TRL, peft and bitsandbytes | Plain `transformers` training | Faster, leaner QLoRA on small GPUs, and GGUF export built in |
+| Compute | Free T4s on Kaggle and Colab, one notebook for both | A paid cloud GPU | Kaggle gives about 30 GPU hours a week and keeps a run going after the browser closes; Colab needs only a Google account, and the notebook survives its disconnects by resuming from checkpoints |
+| Judging quality | Automatic metrics, plus an optional LLM judge (Claude) and a manual read | Metrics alone | ROUGE-L rewards wording overlap and the intent classifier only checks the topic. The judge is the only paid part, about $7 a run, or $0.20 with a smaller model |
+| Serving | Merge, quantize to GGUF `q4_k_m`, run with llama.cpp in a Gradio app on a free CPU Space | Serving on a GPU | Anyone can try it, and it costs nothing to keep running |
+
+### Trade-offs I accepted
+
+- **The test questions look like the training questions.** They come from
+  the same templates, so the scores measure performance on questions like the
+  training ones. Real customers' wording will be harder, and the README says
+  so.
+- **The gates measure the model in its training form.** The GGUF file is the
+  merged model quantized again, which usually costs little quality but is not
+  measured separately.
+- **Colab trains on 6,000 of the 19,257 examples** so it fits in one free
+  session. Whether the rest would help is a question for a measurement, not a
+  guess.
+
+### What I learned
+
+- **The results:** on 300 test questions, intent accuracy rose from 0.820 to
+  0.967, ROUGE-L from 0.224 to 0.463, and the invented-detail rate fell from
+  0.060 to 0.000. Every automated gate passed, on a free T4 in 2 hours and 45
+  minutes.
+- **Read the hardware, not the API.** `torch.cuda.is_bf16_supported()` says
+  yes on a T4, because bf16 can be emulated, very slowly. The code checks the
+  GPU's compute capability instead.
+- **Reproducibility is a design problem.** A free Colab session can end at
+  any moment, so every step's files live in Google Drive, finished steps are
+  skipped, and each run records the code version it started with.
+
+### Skills this project shows
+
+**Hard skills:** LLM fine-tuning (LoRA, QLoRA, 4-bit quantization, SFT),
+Hugging Face `transformers`, peft and TRL, Unsloth, mixed precision on GPUs,
+evaluation design (held-out tests, out-of-scope prompts, LLM-as-judge,
+quality gates), GGUF and llama.cpp, Gradio and Hugging Face Spaces with
+continuous deployment, Python with mypy and ruff, a CPU smoke test of the
+whole pipeline in CI, and a model card.
+
+**Soft skills:** working within a hard budget (free GPUs only), deciding what
+"better" means before measuring it, being upfront about the limits of my own
+results, and writing so someone new to fine-tuning can follow every step.
+
+I built this with Claude Code as a pair programmer. I set the direction, made
+the design calls, reviewed every change and held it to the checks above.
 
 ## Contributing and citation
 
